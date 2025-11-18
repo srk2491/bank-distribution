@@ -1,0 +1,97 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Bank Distribution — Upload</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; max-width: 820px; margin: 40px auto; padding: 0 18px; color:#111; }
+    h1 { font-size: 24px; margin-bottom: 6px; }
+    .card { border: 1px solid #e6e6e6; padding: 18px; border-radius: 8px; background: #fff; }
+    label { display:block; margin-top:12px; font-weight:600; }
+    input[type="file"] { margin-top:6px; }
+    button { margin-top: 16px; padding: 10px 14px; border-radius: 6px; border:0; background:#111; color:#fff; cursor:pointer; }
+    pre { background:#f7f7f8; padding:12px; border-radius:6px; margin-top:12px; overflow:auto;}
+    .muted { color:#666; font-size:13px }
+    .link { color: #0b6efd; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <h1>Bank Distribution — Upload files</h1>
+  <div class="card">
+    <div class="muted">Upload the master beneficiaries Excel and the bank contacts Excel (with columns: <code>Bankname</code> and <code>Email</code>).</div>
+
+    <form id="uploadForm">
+      <label for="master">1) Master file (beneficiaries Excel)</label>
+      <input id="master" name="master" type="file" accept=".xls,.xlsx" required />
+
+      <label for="contacts">2) Contacts file (bank_contacts.xlsx)</label>
+      <input id="contacts" name="contacts" type="file" accept=".xls,.xlsx" required />
+
+      <label for="sender">(Optional) Email sender (overrides server env)</label>
+      <input id="sender" name="sender" type="email" placeholder="optional-sender@example.com" style="width:100%; padding:8px; margin-top:6px" />
+
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button type="submit">Run Distribution & Send Emails</button>
+        <div id="status" style="margin-left:8px" class="muted"></div>
+      </div>
+    </form>
+
+    <pre id="output">No job started.</pre>
+    <div id="links"></div>
+  </div>
+
+<script>
+document.getElementById("uploadForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const status = document.getElementById("status");
+  const output = document.getElementById("output");
+  const links = document.getElementById("links");
+  links.innerHTML = "";
+  output.textContent = "Uploading files and starting job...";
+  status.textContent = "Please wait…";
+
+  const masterInput = document.getElementById("master");
+  const contactsInput = document.getElementById("contacts");
+  if (!masterInput.files[0] || !contactsInput.files[0]) {
+    alert("Please select both files.");
+    status.textContent = "";
+    return;
+  }
+
+  const form = new FormData();
+  form.append("master", masterInput.files[0]);
+  form.append("contacts", contactsInput.files[0]);
+
+  // optional override sender email
+  const sender = document.getElementById("sender").value;
+  if (sender) form.append("sender_email", sender);
+
+  try {
+    const resp = await fetch("/run", { method: "POST", body: form });
+    const json = await resp.json();
+    if (!resp.ok) {
+      output.textContent = `Error: ${json.detail || resp.statusText || "Server error"}`;
+      status.textContent = "";
+      return;
+    }
+
+    output.textContent = `Job created: ${json.job_id}\n${json.message}`;
+    status.textContent = "Completed (emails queued)";
+
+    // show download link for summary
+    if (json.summary_url) {
+      const base = window.location.origin;
+      const url = base + json.summary_url;
+      links.innerHTML = `<div style="margin-top:12px">Download summary: <a class="link" href="${url}" target="_blank">${url}</a></div>`;
+    } else if (json.files) {
+      links.innerHTML = `<div>Files: ${JSON.stringify(json.files)}</div>`;
+    }
+  } catch (err) {
+    output.textContent = "Network error: " + err.message;
+    status.textContent = "";
+  }
+});
+</script>
+</body>
+</html>
